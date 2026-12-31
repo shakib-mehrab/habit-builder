@@ -70,7 +70,7 @@ Commit your work, then run this. It tests, builds, signs and publishes; installe
 powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Version 1.1.0 -Notes "What is new"
 ```
 
-The signing key is not in this repository. Every update must be signed with the same key, so it needs a safe second copy.
+The signing key is expected in `keys/`, which Git ignores, so it is not in this repository. Every update must be signed with the same key, so it needs a safe second copy.
 
 ## Switch on backup
 

@@ -13,7 +13,10 @@ $env:ANDROID_USER_HOME = 'D:\dev\android-home'
 $root = Split-Path $PSScriptRoot
 Set-Location $root
 
-if (-not (Test-Path 'D:\_secrets\habit-builder\signing.properties')) { Write-Host 'The signing key is missing from D:\_secrets\habit-builder.'; exit 1 }
+if (-not (Test-Path 'keys\signing.properties') -or -not (Test-Path 'keys\release.jks')) {
+    Write-Host 'The signing key is missing. Copy release.jks and signing.properties from your backup into the keys folder.'; exit 1
+}
+if (git ls-files keys) { Write-Host 'The signing key is tracked by Git. Remove it before anything is pushed.'; exit 1 }
 if (git status --porcelain) { Write-Host 'Commit your changes first.'; exit 1 }
 if ((git branch --show-current) -ne 'main') { Write-Host 'Switch to the main branch first.'; exit 1 }
 if (git tag --list "v$Version") { Write-Host "Version $Version was already released."; exit 1 }

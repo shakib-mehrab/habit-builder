@@ -5,10 +5,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// The signing key lives outside the project. Without it, release builds are simply not signed.
+// The signing key is in keys/, which Git ignores. Without it, release builds are simply not signed.
+val signingFile = rootProject.file(property("habit.signing").toString())
 val signing = Properties().apply {
-    val file = file(property("habit.signing").toString())
-    if (file.exists()) file.inputStream().use(::load)
+    if (signingFile.exists()) signingFile.inputStream().use(::load)
 }
 
 android {
@@ -27,7 +27,7 @@ android {
     }
     signingConfigs {
         if (signing.isNotEmpty()) create("release") {
-            storeFile = file(signing.getProperty("storeFile"))
+            storeFile = signingFile.resolveSibling(signing.getProperty("storeFile"))
             storePassword = signing.getProperty("storePassword")
             keyAlias = signing.getProperty("keyAlias")
             keyPassword = signing.getProperty("storePassword")

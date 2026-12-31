@@ -5,7 +5,7 @@ let ready
 // One connection is shared by all requests a warm function serves.
 function database() {
   ready ??= (async () => {
-    const client = await new MongoClient(process.env.MONGODB_URI, { maxPoolSize: 5 }).connect()
+    const client = await new MongoClient(process.env.MONGODB_URI.trim(), { maxPoolSize: 5 }).connect()
     const db = client.db('habit_builder')
     await db.collection('sessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
     await db.collection('sessions').createIndex({ user: 1 })

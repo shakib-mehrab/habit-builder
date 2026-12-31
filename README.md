@@ -6,6 +6,16 @@ A small native Android app. Choose what to do, at which times, and for how many 
 
 It works fully offline. No account is needed; signing in only adds a backup.
 
+## Download
+
+**[Download the app](https://github.com/shakib-mehrab/habit-builder/releases/latest/download/habit-builder.apk)** (Android 8 or newer)
+
+1. Open the link on your phone and open the downloaded file.
+2. Android asks once whether your browser may install apps. Allow it, go back, and tap **Install**.
+3. Google Play Protect may offer to scan the app, because it does not come from the Play Store. Let it scan.
+
+New versions appear inside the app, on the Today screen or under **Settings**.
+
 ## Run it on a phone
 
 1. Connect the phone by USB with USB debugging on.
@@ -37,6 +47,7 @@ Set `JAVA_HOME` to `D:\dev\jdk-17` and `GRADLE_USER_HOME` to `D:\dev\gradle-home
 | System alarms and notifications | `remind/Reminders.kt` |
 | Home screen widget | `Widget.kt` |
 | Optional backup: what moves where, and the network calls | `backup/Sync.kt`, `backup/Cloud.kt` |
+| Updates from GitHub | `update/` |
 | Screens and hand-drawn controls | `ui/` |
 | Backup service (Vercel functions, MongoDB) | `server/` |
 
@@ -50,6 +61,16 @@ The font is Familjen Grotesk, under the licence in `FONT-LICENSE.txt`.
 - **Made-up days:** a missed day can be filled later. It counts for the wall and the streak, keeps a crack, and does not count towards fading.
 - **Editing times:** changes apply from today. Earlier days keep the times they had.
 - **Backup:** if the phone and the backup both changed, the app asks which to keep. It never overwrites silently.
+
+## Publish a new version
+
+Commit your work, then run this. It tests, builds, signs and publishes; installed apps then offer the update.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\release.ps1 -Version 1.1.0 -Notes "What is new"
+```
+
+The signing key is not in this repository. Every update must be signed with the same key, so it needs a safe second copy.
 
 ## Switch on backup
 

@@ -159,7 +159,8 @@ fun HabitWall(book: Book, habit: Habit, today: LocalDate, big: Boolean = false, 
 /** The day's times as a course of bricks. Tap one to lay it. */
 @Composable
 fun SlotBricks(book: Book, habit: Habit, date: LocalDate, now: LocalDateTime, modifier: Modifier = Modifier, onMark: (Slot, Boolean) -> Unit) {
-    val across = if (habit.slots.size == 4) 2 else 3
+    val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
+    val across = if (habit.slots.size == 4 || largeText) 2 else 3
     FlowRow(
         modifier.fillMaxWidth(), maxItemsInEachRow = across,
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),

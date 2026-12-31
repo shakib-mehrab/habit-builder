@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
                         onExtend = { store.save(it.copy(goalDays = it.dayNumber(LocalDate.now()) + 9)) },
                         onRetry = { store.retry(it, LocalDate.now()) },
                     )
-                    Screen.Archive -> Archive(book, now.toLocalDate(), { store.retry(it, LocalDate.now()); stack = listOf(Screen.Today) }, store::delete)
+                    Screen.Archive -> Archive(book, { store.retry(it, LocalDate.now()); stack = listOf(Screen.Today) }, store::delete)
                     is Screen.Detail -> {
                         val habit = book.active.find { it.id == screen.id }
                         if (habit == null) LaunchedEffect(Unit) { back() }

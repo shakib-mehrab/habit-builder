@@ -93,7 +93,7 @@ private fun describe(habit: Habit): String {
 }
 
 @Composable
-fun Archive(book: Book, today: LocalDate, onRetry: (Habit) -> Unit, onDelete: (Habit) -> Unit) {
+fun Archive(book: Book, onRetry: (Habit) -> Unit, onDelete: (Habit) -> Unit) {
     val t = tones
     var deleting by remember { mutableStateOf<Habit?>(null) }
     var retrying by remember { mutableStateOf<Habit?>(null) }
@@ -113,7 +113,8 @@ fun Archive(book: Book, today: LocalDate, onRetry: (Habit) -> Unit, onDelete: (H
                     Type.small, color = t.soft,
                 )
                 Spacer(Modifier.height(12.dp))
-                HabitWall(book, h, today)
+                // Frozen: days after archiving are not counted as missed.
+                HabitWall(book, h, h.start.minusDays(1))
                 Spacer(Modifier.height(14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Press("Try again", { retrying = h }, Modifier.weight(1f), Look.LINE)

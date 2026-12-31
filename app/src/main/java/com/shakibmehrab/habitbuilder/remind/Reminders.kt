@@ -16,6 +16,7 @@ import androidx.core.content.edit
 import com.shakibmehrab.habitbuilder.App
 import com.shakibmehrab.habitbuilder.MainActivity
 import com.shakibmehrab.habitbuilder.R
+import com.shakibmehrab.habitbuilder.Widget
 import com.shakibmehrab.habitbuilder.data.AlertStyle
 import com.shakibmehrab.habitbuilder.data.Habit
 import com.shakibmehrab.habitbuilder.data.Slot
@@ -32,6 +33,7 @@ private const val ACTION_TICK = "tick"
 private const val ACTION_DONE = "done"
 private const val ACTION_LATER = "later"
 private const val ACTION_AGAIN = "again"
+private const val ACTION_FLIP = "flip"
 private const val LATER_MINUTES = 10
 
 /** Reminders older than this are dropped instead of arriving uselessly late. */
@@ -138,6 +140,11 @@ class Reminders(private val context: Context) {
                 App.store.mark(habit.id, date, slot.id, true)
                 clear(habit.id, slot.id)
             }
+            ACTION_FLIP -> {
+                val done = App.store.book.value.isDone(habit, date, slot)
+                App.store.mark(habit.id, date, slot.id, !done)
+                if (!done) clear(habit.id, slot.id)
+            }
             ACTION_LATER -> {
                 clear(habit.id, slot.id)
                 setExact(
@@ -176,6 +183,9 @@ class Reminders(private val context: Context) {
         }
     }
 
+    /** For the widget: lays the brick, or takes it back. */
+    fun flip(habit: Habit, slot: Slot, date: LocalDate): PendingIntent = action(ACTION_FLIP, habit, slot, date)
+
     private fun action(name: String, habit: Habit, slot: Slot, date: LocalDate) = broadcast(
         name, noteId(habit.id, slot.id),
         Intent(context, ReminderReceiver::class.java)
@@ -198,5 +208,8 @@ class ReminderReceiver : BroadcastReceiver() {
 
 /** The system forgets alarms on reboot, update and clock changes. */
 class RescheduleReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = App.reminders.tick()
+    override fun onReceive(context: Context, intent: Intent) {
+        App.reminders.tick()
+        Widget.refresh(context)
+    }
 }

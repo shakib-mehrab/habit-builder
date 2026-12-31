@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Habit Builder</string>
+    <string name="widget_about">Today\'s bricks. Tap one to lay it.</string>
 </resources>

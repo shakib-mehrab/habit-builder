@@ -60,6 +60,37 @@ class Store(context: Context, private val onChange: () -> Unit) {
         )
     }
 
+    fun export(): String = book.value.toJson()
+
+    /** Swaps everything on the phone for a backup. A broken backup changes nothing. */
+    @Synchronized
+    fun replace(doc: String) {
+        val new = bookFromJson(doc)
+        db.beginTransaction()
+        try {
+            db.delete("mark", null, null)
+            db.delete("habit", null, null)
+            new.habits.forEach { h ->
+                db.insertOrThrow("habit", null, ContentValues().apply {
+                    put("id", h.id)
+                    put("doc", h.toJson())
+                })
+            }
+            new.marks.forEach { m ->
+                db.insertOrThrow("mark", null, ContentValues().apply {
+                    put("habit", m.habitId)
+                    put("day", m.date.toString())
+                    put("slot", m.slotId)
+                    put("late", if (m in new.late) 1 else 0)
+                })
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        publish(new)
+    }
+
     fun archive(habit: Habit) = save(habit.copy(status = Status.ARCHIVED))
 
     /** Starts over from [today] with an empty wall. */

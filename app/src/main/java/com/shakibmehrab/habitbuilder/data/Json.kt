@@ -21,6 +21,30 @@ fun Habit.toJson(): String = JSONObject()
 
 private fun JSONObject.date(key: String): LocalDate? = optString(key).ifEmpty { null }?.let(LocalDate::parse)
 
+/** Everything the app knows, in one text. The order is fixed so equal data gives equal text. */
+fun Book.toJson(): String = JSONObject()
+    .put("format", 1)
+    .put("habits", JSONArray(habits.map { JSONObject(it.toJson()) }))
+    .put("marks", JSONArray(
+        marks.sortedWith(compareBy({ it.habitId }, { it.date }, { it.slotId })).map {
+            JSONArray(listOf(it.habitId, it.date.toString(), it.slotId, if (it in late) 1 else 0))
+        }
+    ))
+    .toString()
+
+fun bookFromJson(text: String): Book = JSONObject(text).run {
+    val habits = getJSONArray("habits")
+    val rows = getJSONArray("marks")
+    val marks = List(rows.length()) { i ->
+        rows.getJSONArray(i).run { Mark(getString(0), LocalDate.parse(getString(1)), getString(2)) to (getInt(3) == 1) }
+    }
+    Book(
+        List(habits.length()) { habitFromJson(habits.getJSONObject(it).toString()) },
+        marks.mapTo(HashSet()) { it.first },
+        marks.filter { it.second }.mapTo(HashSet()) { it.first },
+    )
+}
+
 fun habitFromJson(text: String): Habit = JSONObject(text).run {
     val slotArray = getJSONArray("slots")
     val offsetArray = getJSONArray("offsets")

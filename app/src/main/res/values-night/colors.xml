@@ -1,3 +1,13 @@
 <resources>
     <color name="ground">#131817</color>
+    <color name="ink">#E9EEEB</color>
+    <color name="soft">#9DABA6</color>
+    <color name="line">#465350</color>
+    <color name="on_glaze">#131817</color>
+    <color name="glaze_0">#EB6A4C</color>
+    <color name="glaze_1">#4DB582</color>
+    <color name="glaze_2">#8F9CF2</color>
+    <color name="glaze_3">#E3A83A</color>
+    <color name="glaze_4">#45AFBC</color>
+    <color name="glaze_5">#CF7FB4</color>
 </resources>

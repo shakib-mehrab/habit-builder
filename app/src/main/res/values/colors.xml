@@ -1,4 +1,14 @@
 <resources>
     <color name="ground">#DFE3E1</color>
     <color name="icon_ground">#1C2423</color>
+    <color name="ink">#17201E</color>
+    <color name="soft">#4C5A56</color>
+    <color name="line">#AAB5B0</color>
+    <color name="on_glaze">#FFFFFF</color>
+    <color name="glaze_0">#B83A22</color>
+    <color name="glaze_1">#1F6B4A</color>
+    <color name="glaze_2">#3B4BA8</color>
+    <color name="glaze_3">#8A5A00</color>
+    <color name="glaze_4">#11707C</color>
+    <color name="glaze_5">#7F3566</color>
 </resources>

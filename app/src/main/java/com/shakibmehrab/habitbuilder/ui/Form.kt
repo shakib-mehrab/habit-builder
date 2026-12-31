@@ -89,7 +89,7 @@ fun Form(state: FormState, today: LocalDate, onBack: () -> Unit, onSave: (Habit)
             Colours(state)
 
             Section("After what?")
-            T("Tie it to something you already do. That works better than any reminder.", Type.small, color = t.soft)
+            T("Tie it to something you already do. An old routine is a strong reminder.", Type.small, color = t.soft)
             Field(state.cue, { state.cue = it }, "Isha, breakfast, brushing teeth", "After what, optional", Modifier.fillMaxWidth())
 
             Section("For how many days")

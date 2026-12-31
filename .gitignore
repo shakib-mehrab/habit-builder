@@ -9,3 +9,5 @@ keystore.properties
 .idea/
 *.apk
 *.aab
+node_modules/
+.vercel/

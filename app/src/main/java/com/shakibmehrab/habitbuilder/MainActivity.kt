@@ -24,15 +24,19 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.edit
+import com.shakibmehrab.habitbuilder.backup.Backup
+import com.shakibmehrab.habitbuilder.backup.GoogleSignIn
 import com.shakibmehrab.habitbuilder.data.Habit
 import com.shakibmehrab.habitbuilder.ui.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 
 private sealed interface Screen {
     data object Today : Screen
     data object Archive : Screen
+    data object Settings : Screen
     data class Detail(val id: String) : Screen
     data class Form(val state: FormState) : Screen
 }
@@ -50,12 +54,19 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumes++
+        Widget.refresh(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        App.backup.leaving()
     }
 
     @Composable
     private fun Root() {
         val store = App.store
         val book by store.book.collectAsState()
+        val backup by App.backup.state.collectAsState()
         var stack by remember { mutableStateOf(listOf<Screen>(Screen.Today)) }
         val now by produceState(LocalDateTime.now(), resumes) {
             while (true) {
@@ -73,13 +84,14 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.weight(1f)) {
                 when (screen) {
                     Screen.Today -> Today(
-                        book, now, warning(),
+                        book, now, warning(backup.clash) { stack = stack + Screen.Settings },
                         onMark = { h, d, s, on -> store.mark(h.id, d, s.id, on) },
                         onOpen = { stack = stack + Screen.Detail(it.id) },
                         onStarter = { form(null, it) },
                         onBuilt = { store.archive(it) },
                         onExtend = { store.save(it.copy(goalDays = it.dayNumber(LocalDate.now()) + 9)) },
                         onRetry = { store.retry(it, LocalDate.now()) },
+                        onSettings = { stack = stack + Screen.Settings },
                         onFade = { h, yes ->
                             val today = LocalDate.now()
                             store.save(
@@ -88,6 +100,20 @@ class MainActivity : ComponentActivity() {
                             )
                         },
                     )
+                    Screen.Settings -> {
+                        val scope = rememberCoroutineScope()
+                        Settings(
+                            backup.takeIf { Backup.available },
+                            BackupActions(
+                                signIn = { scope.launch { GoogleSignIn.start(this@MainActivity) } },
+                                signOut = { App.backup.signOut(); scope.launch { GoogleSignIn.forget(this@MainActivity) } },
+                                erase = { App.backup.erase() },
+                                keepPhone = { App.backup.keepPhone() },
+                                keepCloud = { App.backup.keepCloud() },
+                            ),
+                            Widget.pin(this@MainActivity), back,
+                        )
+                    }
                     Screen.Archive -> Archive(book, { store.retry(it, LocalDate.now()); stack = listOf(Screen.Today) }, store::delete)
                     is Screen.Detail -> {
                         val habit = book.active.find { it.id == screen.id }
@@ -131,11 +157,14 @@ class MainActivity : ComponentActivity() {
 
     /** The one thing most likely to stop reminders right now, if any. */
     @SuppressLint("BatteryLife")
-    private fun warning(): Warning? {
+    private fun warning(clash: Boolean, onSettings: () -> Unit): Warning? {
         resumes
         if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return Warning(
             "Notifications are off", "No reminder can reach you until they are allowed.", "Turn on",
             { open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName)) },
+        )
+        if (Backup.available && clash) return Warning(
+            "Your backup is different", "Choose which habits to keep. Until then nothing is backed up.", "Choose", onSettings,
         )
         val prefs = getPreferences(MODE_PRIVATE)
         val free = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)

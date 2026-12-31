@@ -1,0 +1,16 @@
+{
+  "name": "habit-builder-server",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "test": "node --test test/core.test.js",
+    "fake": "node test/fake-server.js"
+  },
+  "dependencies": {
+    "google-auth-library": "^11.4.1",
+    "mongodb": "^8.0.0"
+  }
+}

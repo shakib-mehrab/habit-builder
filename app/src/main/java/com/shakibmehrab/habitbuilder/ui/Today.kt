@@ -37,13 +37,16 @@ fun Today(
     onMark: (Habit, LocalDate, Slot, Boolean) -> Unit,
     onOpen: (Habit) -> Unit, onStarter: (Starter) -> Unit,
     onBuilt: (Habit) -> Unit, onExtend: (Habit) -> Unit, onRetry: (Habit) -> Unit,
-    onFade: (Habit, Boolean) -> Unit,
+    onFade: (Habit, Boolean) -> Unit, onSettings: () -> Unit,
 ) {
     val today = now.toLocalDate()
     LazyColumn(contentPadding = PaddingValues(20.dp, 20.dp, 20.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item("top") {
             Column(Modifier.padding(bottom = 8.dp)) {
-                T(today.format(weekday), Type.huge, Modifier.semantics { heading() })
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    T(today.format(weekday), Type.huge, Modifier.weight(1f).semantics { heading() }, maxLines = 1)
+                    Press("Settings", onSettings, Modifier.offset(x = 8.dp), Look.BARE)
+                }
                 T(today.format(dayFormat), Type.title, color = tones.soft)
                 if (book.active.isNotEmpty()) {
                     Spacer(Modifier.height(12.dp))

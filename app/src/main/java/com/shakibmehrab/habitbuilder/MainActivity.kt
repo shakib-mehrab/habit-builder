@@ -80,6 +80,13 @@ class MainActivity : ComponentActivity() {
                         onBuilt = { store.archive(it) },
                         onExtend = { store.save(it.copy(goalDays = it.dayNumber(LocalDate.now()) + 9)) },
                         onRetry = { store.retry(it, LocalDate.now()) },
+                        onFade = { h, yes ->
+                            val today = LocalDate.now()
+                            store.save(
+                                if (yes) h.copy(fade = book.fadeOn(h, today) + 1, fadeOn = today, fadeAsk = null)
+                                else h.copy(fadeAsk = today.plusDays(7))
+                            )
+                        },
                     )
                     Screen.Archive -> Archive(book, { store.retry(it, LocalDate.now()); stack = listOf(Screen.Today) }, store::delete)
                     is Screen.Detail -> {
@@ -87,7 +94,8 @@ class MainActivity : ComponentActivity() {
                         if (habit == null) LaunchedEffect(Unit) { back() }
                         else Detail(
                             book, habit, now, back, { form(habit, starters.last()) },
-                            { d, s, on -> store.mark(habit.id, d, s.id, on) },
+                            { d, s, on, late -> store.mark(habit.id, d, s.id, on, late) },
+                            { store.save(habit.copy(fade = 0, fadeOn = null, fadeAsk = LocalDate.now().plusDays(7))) },
                             { store.archive(habit) }, { store.delete(habit) },
                         )
                     }

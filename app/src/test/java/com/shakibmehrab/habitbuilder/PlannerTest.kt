@@ -74,6 +74,79 @@ class PlannerTest {
         assertEquals(1, spread(1, LocalTime.of(8, 0), LocalTime.of(22, 0)).size)
     }
 
+    private fun full(h: Habit, days: LongRange) =
+        days.flatMap { n -> h.slots.map { Mark(h.id, day.plusDays(n), it.id) } }.toSet()
+
+    @Test fun editingTimesLeavesPastDaysAlone() {
+        val h = habit("05:15", "13:00")
+        val today = day.plusDays(3)
+        val marks = full(h, 0L..2L)
+        val new = Slot(id = "new", label = "", time = LocalTime.of(20, 0))
+        val edited = h.withSlots(listOf(h.slots[0], new), today)
+        val book = Book(listOf(edited), marks)
+        assertEquals(3, book.fullDays(edited))
+        assertEquals(emptyList<LocalDate>(), book.gaps(edited, today))
+        assertEquals(listOf("05:15", "new"), edited.slotsOn(today).map { it.id })
+        assertEquals(listOf("05:15", "13:00"), edited.slotsOn(day).map { it.id })
+        // Added and dropped on the same day leaves no trace.
+        assertEquals(2, edited.withSlots(listOf(h.slots[0]), today).slots.size)
+        // On day one there is no past to protect.
+        assertEquals(listOf("new"), h.withSlots(listOf(new), day).slots.map { it.id })
+    }
+
+    @Test fun sevenFullDaysOfferFewerReminders() {
+        val h = habit("05:15")
+        assertFalse(Book(listOf(h), full(h, 0L..5L)).canFade(h, day.plusDays(6)))
+        assertTrue(Book(listOf(h), full(h, 0L..6L)).canFade(h, day.plusDays(7)))
+        assertFalse(Book(listOf(h), full(h, 0L..6L)).canFade(h.copy(fadeAsk = day.plusDays(9)), day.plusDays(7)))
+        val one = h.copy(offsets = listOf(0))
+        assertFalse(Book(listOf(one), full(one, 0L..6L)).canFade(one, day.plusDays(7)))
+    }
+
+    @Test fun madeUpDaysDoNotCountAsSteady() {
+        val h = habit("05:15")
+        val marks = full(h, 0L..6L)
+        assertFalse(Book(listOf(h), marks, setOf(marks.first())).canFade(h, day.plusDays(7)))
+    }
+
+    @Test fun fadingDropsTheEarliestReminder() {
+        val h = habit("05:15").copy(fade = 1, fadeOn = day.plusDays(7))
+        val book = Book(listOf(h), full(h, 0L..6L))
+        assertEquals(listOf(0, 10), book.offsetsOn(h, day.plusDays(7)))
+        assertEquals(at(5, 15, day.plusDays(7)), Planner.next(book, at(1, 0, day.plusDays(7)))!!.at)
+        assertEquals(listOf(10), book.offsetsOn(h.copy(fade = 9), day.plusDays(7)))
+    }
+
+    @Test fun oneMissIsForgivenTwoBringRemindersBack() {
+        val h = habit("05:15").copy(fade = 1, fadeOn = day.plusDays(7))
+        val oneMiss = Book(listOf(h), full(h, 0L..7L) + full(h, 9L..10L))
+        assertEquals(1, oneMiss.fadeOn(h, day.plusDays(11)))
+        val twoMisses = Book(listOf(h), full(h, 0L..7L) + full(h, 9L..9L))
+        assertEquals(0, twoMisses.fadeOn(h, day.plusDays(11)))
+        assertEquals(at(5, 0, day.plusDays(11)), Planner.next(twoMisses, at(1, 0, day.plusDays(11)))!!.at)
+    }
+
+    @Test fun afterASlipSevenGoodDaysOfferFadingAgain() {
+        val h = habit("05:15").copy(fade = 1, fadeOn = day.plusDays(1))
+        val book = Book(listOf(h), full(h, 0L..0L) + full(h, 3L..9L))
+        assertEquals(0, book.fadeOn(h, day.plusDays(10)))
+        assertTrue(book.canFade(h, day.plusDays(10)))
+    }
+
+    @Test fun repairFillsTheDayAndIsRemembered() {
+        val h = habit("05:15", "13:00")
+        val first = Mark(h.id, day, "05:15")
+        val second = Mark(h.id, day, "13:00")
+        val gap = Book(listOf(h), setOf(first))
+        assertEquals(listOf(day, day.plusDays(1)), gap.gaps(h, day.plusDays(2)))
+        assertEquals(3, gap.openCount(h, day.plusDays(2)))
+        val fixed = gap.copy(marks = setOf(first, second), late = setOf(second))
+        assertEquals(1f, fixed.fill(h, day))
+        assertTrue(fixed.isMended(h, day))
+        assertEquals(1, fixed.mendedDays(h))
+        assertFalse(fixed.isMended(h, day.plusDays(1)))
+    }
+
     @Test fun streakIgnoresAnUnfinishedToday() {
         val h = habit("05:15", "13:00")
         fun full(n: Long) = h.slots.map { Mark(h.id, day.plusDays(n), it.id) }

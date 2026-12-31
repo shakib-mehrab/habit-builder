@@ -104,7 +104,7 @@ class Reminders(private val context: Context) {
             minutes > 0 -> "In $minutes min, at ${clock(slot.time)}"
             minutes == 0L -> "Now, ${clock(slot.time)}"
             else -> "It was due at ${clock(slot.time)}. Done yet?"
-        }
+        }.let { if (habit.cue.isBlank()) it else "After ${habit.cue}. $it" }
         val alarm = habit.alert == AlertStyle.ALARM
         val id = noteId(habit.id, slot.id)
         val open = PendingIntent.getActivity(
@@ -155,7 +155,7 @@ class Reminders(private val context: Context) {
         val book = App.store.book.value
         val today = LocalDate.now()
         val open = book.active.flatMap { h ->
-            h.slots.filter { !book.isDone(h, today, it) }.map { noteId(h.id, it.id) }
+            h.slotsOn(today).filter { !book.isDone(h, today, it) }.map { noteId(h.id, it.id) }
         }.toSet()
         notes.activeNotifications.filter { it.id !in open }.forEach { notes.cancel(it.id) }
     }

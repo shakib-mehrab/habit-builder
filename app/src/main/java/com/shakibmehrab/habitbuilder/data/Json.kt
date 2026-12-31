@@ -10,11 +10,16 @@ fun Habit.toJson(): String = JSONObject()
     .put("goalDays", goalDays).put("start", start.toString())
     .put("slots", JSONArray(slots.map {
         JSONObject().put("id", it.id).put("label", it.label).put("time", it.time.toString())
+            .put("since", it.since?.toString()).put("until", it.until?.toString())
     }))
     .put("offsets", JSONArray(offsets))
     .put("alert", alert.name).put("status", status.name)
     .put("attempt", attempt).put("updatedAt", updatedAt)
+    .put("cue", cue).put("fade", fade)
+    .put("fadeOn", fadeOn?.toString()).put("fadeAsk", fadeAsk?.toString())
     .toString()
+
+private fun JSONObject.date(key: String): LocalDate? = optString(key).ifEmpty { null }?.let(LocalDate::parse)
 
 fun habitFromJson(text: String): Habit = JSONObject(text).run {
     val slotArray = getJSONArray("slots")
@@ -27,12 +32,16 @@ fun habitFromJson(text: String): Habit = JSONObject(text).run {
         start = LocalDate.parse(getString("start")),
         slots = List(slotArray.length()) {
             val s = slotArray.getJSONObject(it)
-            Slot(s.getString("id"), s.getString("label"), LocalTime.parse(s.getString("time")))
+            Slot(s.getString("id"), s.getString("label"), LocalTime.parse(s.getString("time")), s.date("since"), s.date("until"))
         },
         offsets = List(offsetArray.length()) { offsetArray.getInt(it) },
         alert = AlertStyle.valueOf(getString("alert")),
         status = Status.valueOf(getString("status")),
         attempt = getInt("attempt"),
         updatedAt = getLong("updatedAt"),
+        cue = optString("cue"),
+        fade = optInt("fade"),
+        fadeOn = date("fadeOn"),
+        fadeAsk = date("fadeAsk"),
     )
 }

@@ -40,11 +40,12 @@ val starters = listOf(
 
 class FormState(val old: Habit?, starter: Starter) {
     var name by mutableStateOf(old?.name ?: starter.name)
+    var cue by mutableStateOf(old?.cue ?: "")
     var color by mutableIntStateOf(old?.color ?: starter.color)
     var goal by mutableIntStateOf(old?.goalDays ?: 30)
     var spreading by mutableStateOf(old == null && starter.spread > 0)
     val slots: SnapshotStateList<Slot> = mutableStateListOf<Slot>().apply {
-        addAll(old?.slots ?: starter.slots.map { Slot(label = it.first, time = it.second) })
+        addAll(old?.slots?.filter { it.until == null } ?: starter.slots.map { Slot(label = it.first, time = it.second) })
     }
     var count by mutableIntStateOf(if (starter.spread > 0) starter.spread else 8)
     var from by mutableStateOf(at(8))
@@ -65,8 +66,11 @@ class FormState(val old: Habit?, starter: Starter) {
         else slots.map { it.copy(label = it.label.trim()) }.sortedBy { it.time }
         val base = old ?: Habit(name = "", color = 0, goalDays = 1, start = today, slots = emptyList(), offsets = emptyList())
         return base.copy(
-            name = name.trim(), color = color, goalDays = goal, slots = times, offsets = offsets.sorted(), alert = alert,
-        )
+            name = name.trim(), color = color, goalDays = goal, offsets = offsets.sorted(), alert = alert,
+            cue = cue.trim().replace(Regex("^after\\s+", RegexOption.IGNORE_CASE), "").trimEnd('.'),
+            // New reminders mean a fresh start for fading.
+            fade = if (offsets.sorted() == base.offsets) base.fade else 0,
+        ).withSlots(times, today)
     }
 }
 
@@ -84,16 +88,22 @@ fun Form(state: FormState, today: LocalDate, onBack: () -> Unit, onSave: (Habit)
             Spacer(Modifier.height(16.dp))
             Colours(state)
 
+            Section("After what?")
+            T("Tie it to something you already do. That works better than any reminder.", Type.small, color = t.soft)
+            Field(state.cue, { state.cue = it }, "Isha, breakfast, brushing teeth", "After what, optional", Modifier.fillMaxWidth())
+
             Section("For how many days")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Stepper(state.goal, minGoal(state, today)..365, "days") { state.goal = it }
             }
             Spacer(Modifier.height(12.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(7, 21, 30, 40, 90).filter { it >= minGoal(state, today) }.forEach { d ->
-                    Toggle("$d", state.goal == d, Modifier.widthIn(min = 56.dp), "$d days") { state.goal = d }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(7, 21, 30, 40, 66, 90).filter { it >= minGoal(state, today) }.forEach { d ->
+                    Toggle("$d", state.goal == d, Modifier.weight(1f), "$d days") { state.goal = d }
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            T("In studies a habit often took about 66 days to stick. Start with 30 if that feels long.", Type.small, color = t.soft)
 
             Section("When")
             Pick(listOf(false to "At set times", true to "Through the day"), state.spreading) { state.spreading = it }

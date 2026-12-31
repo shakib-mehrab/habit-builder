@@ -20,16 +20,19 @@ import kotlin.math.abs
 @Composable
 fun Detail(
     book: Book, habit: Habit, now: LocalDateTime, onBack: () -> Unit, onEdit: () -> Unit,
-    onMark: (LocalDate, Slot, Boolean) -> Unit, onArchive: () -> Unit, onDelete: () -> Unit,
+    onMark: (LocalDate, Slot, Boolean, Boolean) -> Unit, onUnfade: () -> Unit, onArchive: () -> Unit, onDelete: () -> Unit,
 ) {
     val t = tones
     val today = now.toLocalDate()
     val lastDay = minOf(habit.dayNumber(today), habit.goalDays) - 1
     var picked by remember(habit.id, today) { mutableIntStateOf(lastDay) }
     var ask by remember { mutableStateOf<String?>(null) }
+    var filling by remember { mutableStateOf<Slot?>(null) }
     val date = habit.start.plusDays(picked.toLong())
     val kept = book.fullDays(habit)
     val run = book.streak(habit, today)
+    val mended = book.mendedDays(habit)
+    val gaps = book.gaps(habit, today)
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(8.dp))
@@ -39,11 +42,13 @@ fun Detail(
             Press("Edit", onEdit, look = Look.BARE)
         }
         T(habit.name, Type.huge)
+        if (habit.cue.isNotBlank()) T("After ${habit.cue}", Type.head, color = t.soft)
         Spacer(Modifier.height(8.dp))
         T(buildString {
             append(if (kept == 1) "1 full day of ${habit.goalDays}" else "$kept full days of ${habit.goalDays}")
             if (run > 1) append(", $run in a row")
             append(".")
+            if (mended > 0) append(if (mended == 1) " 1 was made up later." else " $mended were made up later.")
             if (habit.attempt > 1) append(" Attempt ${habit.attempt}.")
         }, color = t.soft)
         Spacer(Modifier.height(20.dp))
@@ -52,22 +57,51 @@ fun Detail(
         Spacer(Modifier.height(28.dp))
         Heading(if (date == today) "Today, day ${picked + 1}" else "${date.format(dayFormat)}, day ${picked + 1}")
         Spacer(Modifier.height(12.dp))
-        SlotBricks(book, habit, date, now) { s, on -> onMark(date, s, on) }
+        SlotBricks(book, habit, date, now) { s, on ->
+            if (on && date.isBefore(today)) filling = s else onMark(date, s, on, false)
+        }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Press("Day before", { picked-- }, Modifier.weight(1f), Look.LINE, enabled = picked > 0)
             Press("Day after", { picked++ }, Modifier.weight(1f), Look.LINE, enabled = picked < lastDay)
         }
+        if (gaps.isNotEmpty()) {
+            Spacer(Modifier.height(20.dp))
+            val open = book.openCount(habit, today)
+            T(if (open == 1) "1 still to make up" else "$open still to make up", Type.strong)
+            T("Do it now, then fill the gap. The brick is whole again but keeps a crack.", Type.small, color = t.soft)
+            Spacer(Modifier.height(8.dp))
+            Press("Go to the oldest gap", { picked = habit.dayNumber(gaps.first()) - 1 }, Modifier.fillMaxWidth(), Look.LINE)
+        }
 
         Spacer(Modifier.height(32.dp))
         Heading("Reminders")
         Spacer(Modifier.height(6.dp))
-        T(describe(habit), color = t.soft)
+        T(describe(habit, book.offsetsOn(habit, today)), color = t.soft)
+        if (book.fadeOn(habit, today) > 0) {
+            Spacer(Modifier.height(6.dp))
+            T("You are on fewer reminders. If two days in a week go wrong, all ${habit.offsets.size} come back.", color = t.soft)
+            Spacer(Modifier.height(10.dp))
+            Press("Bring all ${habit.offsets.size} back now", onUnfade, Modifier.fillMaxWidth(), Look.LINE)
+        }
         Spacer(Modifier.height(32.dp))
         Press("Archive", { ask = "archive" }, Modifier.fillMaxWidth(), Look.LINE)
         Spacer(Modifier.height(8.dp))
         Press("Delete", { ask = "delete" }, Modifier.fillMaxWidth(), Look.BARE)
         Spacer(Modifier.height(32.dp))
+    }
+    filling?.let { slot ->
+        Sheet({ filling = null }) {
+            Heading("${slot.label.ifBlank { clock(slot.time) }}, ${date.format(dayFormat)}")
+            Spacer(Modifier.height(8.dp))
+            T("Did you do it that day and forget to mark it, or are you making it up now?", color = t.soft)
+            Spacer(Modifier.height(20.dp))
+            Press("I made it up later", { onMark(date, slot, true, true); filling = null }, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            Press("I did it that day", { onMark(date, slot, true, false); filling = null }, Modifier.fillMaxWidth(), Look.LINE)
+            Spacer(Modifier.height(8.dp))
+            Press("Cancel", { filling = null }, Modifier.fillMaxWidth(), Look.BARE)
+        }
     }
     when (ask) {
         "archive" -> Confirm("Archive ${habit.name}?", "Its reminders stop. You can start it again from the archive.", "Archive", { ask = null }, onArchive)
@@ -79,17 +113,20 @@ fun Detail(
 private fun DeleteAsk(habit: Habit, onClose: () -> Unit, onDelete: () -> Unit) =
     Confirm("Delete ${habit.name}?", "The habit and its whole wall are removed for good.", "Delete", onClose, onDelete)
 
-private fun describe(habit: Habit): String {
-    if (habit.offsets.isEmpty()) return "None."
-    val before = habit.offsets.filter { it < 0 }.map { abs(it) }.sortedDescending()
-    val after = habit.offsets.filter { it > 0 }.sorted()
-    val parts = buildList {
-        if (before.isNotEmpty()) add("${before.joinToString(", ")} min before")
-        if (0 in habit.offsets) add("right on time")
-        if (after.isNotEmpty()) add("${after.joinToString(", ")} min after if still open")
-    }
+private fun describe(habit: Habit, offsets: List<Int>): String {
+    if (offsets.isEmpty()) return "None."
     val how = if (habit.alert == AlertStyle.ALARM) "Rings as an alarm." else "Comes as a notification."
-    return parts.joinToString(", ").replaceFirstChar { it.uppercase() } + ". " + how
+    return offsetWords(offsets).replaceFirstChar { it.uppercase() } + ". " + how
+}
+
+fun offsetWords(offsets: List<Int>): String {
+    val before = offsets.filter { it < 0 }.map { abs(it) }.sortedDescending()
+    val after = offsets.filter { it > 0 }.sorted()
+    return buildList {
+        if (before.isNotEmpty()) add("${before.joinToString(", ")} min before")
+        if (0 in offsets) add("right on time")
+        if (after.isNotEmpty()) add("${after.joinToString(", ")} min after if still open")
+    }.joinToString(", ")
 }
 
 @Composable

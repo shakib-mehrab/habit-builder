@@ -35,23 +35,29 @@ class Store(context: Context, private val onChange: () -> Unit) {
         db.delete("mark", "habit = ?", arrayOf(habit.id))
         db.delete("habit", "id = ?", arrayOf(habit.id))
         val now = _book.value
-        publish(Book(now.habits.filter { it.id != habit.id }, now.marks.filterTo(HashSet()) { it.habitId != habit.id }))
+        publish(now.without(habit.id).copy(habits = now.habits.filter { it.id != habit.id }))
     }
 
     @Synchronized
-    fun mark(habitId: String, date: LocalDate, slotId: String, done: Boolean) {
+    fun mark(habitId: String, date: LocalDate, slotId: String, done: Boolean, late: Boolean = false) {
         val mark = Mark(habitId, date, slotId)
         if (done) {
             db.insertWithOnConflict("mark", null, ContentValues().apply {
                 put("habit", habitId)
                 put("day", date.toString())
                 put("slot", slotId)
-            }, SQLiteDatabase.CONFLICT_IGNORE)
+                put("late", if (late) 1 else 0)
+            }, SQLiteDatabase.CONFLICT_REPLACE)
         } else {
             db.delete("mark", "habit = ? AND day = ? AND slot = ?", arrayOf(habitId, date.toString(), slotId))
         }
         val now = _book.value
-        publish(now.copy(marks = if (done) now.marks + mark else now.marks - mark))
+        publish(
+            now.copy(
+                marks = if (done) now.marks + mark else now.marks - mark,
+                late = if (done && late) now.late + mark else now.late - mark,
+            )
+        )
     }
 
     fun archive(habit: Habit) = save(habit.copy(status = Status.ARCHIVED))
@@ -60,9 +66,20 @@ class Store(context: Context, private val onChange: () -> Unit) {
     @Synchronized
     fun retry(habit: Habit, today: LocalDate) {
         db.delete("mark", "habit = ?", arrayOf(habit.id))
-        _book.value = _book.value.let { b -> b.copy(marks = b.marks.filterTo(HashSet()) { it.habitId != habit.id }) }
-        save(habit.copy(status = Status.ACTIVE, start = today, attempt = habit.attempt + 1))
+        _book.value = _book.value.without(habit.id)
+        save(
+            habit.copy(
+                status = Status.ACTIVE, start = today,
+                slots = habit.slots.filter { it.until == null }.map { it.copy(since = null) }, attempt = habit.attempt + 1,
+                fade = 0, fadeOn = null, fadeAsk = null,
+            )
+        )
     }
+
+    private fun Book.without(habitId: String) = copy(
+        marks = marks.filterTo(HashSet()) { it.habitId != habitId },
+        late = late.filterTo(HashSet()) { it.habitId != habitId },
+    )
 
     private fun publish(book: Book) {
         _book.value = book
@@ -73,18 +90,26 @@ class Store(context: Context, private val onChange: () -> Unit) {
         val habits = db.rawQuery("SELECT doc FROM habit ORDER BY rowid", null).use { c ->
             buildList { while (c.moveToNext()) add(habitFromJson(c.getString(0))) }
         }
-        val marks = db.rawQuery("SELECT habit, day, slot FROM mark", null).use { c ->
-            buildSet { while (c.moveToNext()) add(Mark(c.getString(0), LocalDate.parse(c.getString(1)), c.getString(2))) }
+        val marks = HashSet<Mark>()
+        val late = HashSet<Mark>()
+        db.rawQuery("SELECT habit, day, slot, late FROM mark", null).use { c ->
+            while (c.moveToNext()) {
+                val mark = Mark(c.getString(0), LocalDate.parse(c.getString(1)), c.getString(2))
+                marks += mark
+                if (c.getInt(3) == 1) late += mark
+            }
         }
-        return Book(habits, marks)
+        return Book(habits, marks, late)
     }
 
-    private class Db(context: Context) : SQLiteOpenHelper(context, "habits.db", null, 1) {
+    private class Db(context: Context) : SQLiteOpenHelper(context, "habits.db", null, 2) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE habit (id TEXT PRIMARY KEY, doc TEXT NOT NULL)")
-            db.execSQL("CREATE TABLE mark (habit TEXT NOT NULL, day TEXT NOT NULL, slot TEXT NOT NULL, PRIMARY KEY (habit, day, slot))")
+            db.execSQL("CREATE TABLE mark (habit TEXT NOT NULL, day TEXT NOT NULL, slot TEXT NOT NULL, late INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (habit, day, slot))")
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+            if (old < 2) db.execSQL("ALTER TABLE mark ADD COLUMN late INTEGER NOT NULL DEFAULT 0")
+        }
     }
 }

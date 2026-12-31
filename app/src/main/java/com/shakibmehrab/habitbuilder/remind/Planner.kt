@@ -34,9 +34,9 @@ object Planner {
         while (!day.isAfter(to)) {
             for (habit in book.active) {
                 if (!habit.runsOn(day)) continue
-                for (slot in habit.slots) {
+                for (slot in habit.slotsOn(day)) {
                     if (book.isDone(habit, day, slot)) continue
-                    for (offset in habit.offsets) {
+                    for (offset in book.offsetsOn(habit, day)) {
                         yield(Reminder(habit, slot, day, offset, day.atTime(slot.time).plusMinutes(offset.toLong())))
                     }
                 }

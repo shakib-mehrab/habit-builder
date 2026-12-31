@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -23,14 +24,15 @@ import androidx.compose.ui.unit.dp
 
 /**
  * The plan as a wall in running bond, day 1 at the bottom left. A kept day is a full brick,
- * a partly kept day is filled as far as it got, a missed day stays a dashed hole.
+ * a partly kept day is filled as far as it got, a missed day stays a dashed hole. A day that was
+ * made up later is whole again but keeps its crack.
  *
  * @param today index of today's brick; outside the range when the plan has not begun or is over.
  */
 @Composable
 fun Wall(
     fills: List<Float>, today: Int, face: Color, label: String, modifier: Modifier = Modifier,
-    brickHeight: Dp = 14.dp, picked: Int? = null, onPick: ((Int) -> Unit)? = null,
+    brickHeight: Dp = 14.dp, picked: Int? = null, mended: Set<Int> = emptySet(), onPick: ((Int) -> Unit)? = null,
 ) {
     val t = tones
     val across = if (fills.size <= 14) 5 else if (fills.size <= 45) 7 else 10
@@ -67,7 +69,18 @@ fun Wall(
             val brick = Size(w, h)
             val fill = if (i == today) todayFill.coerceIn(0f, 1f) else stored
             when {
-                fill >= .999f -> drawRoundRect(face, at, brick, round)
+                fill >= .999f -> {
+                    drawRoundRect(face, at, brick, round)
+                    if (i in mended) {
+                        val crack = Path().apply {
+                            moveTo(x + w * .60f, y)
+                            lineTo(x + w * .46f, y + h * .38f)
+                            lineTo(x + w * .56f, y + h * .58f)
+                            lineTo(x + w * .40f, y + h)
+                        }
+                        drawPath(crack, t.ground, style = Stroke(2.dp.toPx()))
+                    }
+                }
                 fill > 0f -> {
                     drawRoundRect(face.copy(alpha = .28f), at, brick, round)
                     clipRect(x, y, x + w * fill, y + h) { drawRoundRect(face, at, brick, round) }

@@ -37,6 +37,7 @@ fun Today(
     onMark: (Habit, LocalDate, Slot, Boolean) -> Unit,
     onOpen: (Habit) -> Unit, onStarter: (Starter) -> Unit,
     onBuilt: (Habit) -> Unit, onExtend: (Habit) -> Unit, onRetry: (Habit) -> Unit,
+    onFade: (Habit, Boolean) -> Unit,
 ) {
     val today = now.toLocalDate()
     LazyColumn(contentPadding = PaddingValues(20.dp, 20.dp, 20.dp, 32.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -62,7 +63,7 @@ fun Today(
         }
         if (book.active.isEmpty()) item("empty") { Empty(onStarter) }
         items(book.active, key = { it.id }) { habit ->
-            HabitPanel(book, habit, now, onMark, onOpen, onBuilt, onExtend, onRetry)
+            HabitPanel(book, habit, now, onMark, onOpen, onBuilt, onExtend, onRetry, onFade)
         }
     }
 }
@@ -70,7 +71,7 @@ fun Today(
 private fun nextUp(book: Book, now: LocalDateTime): String {
     val today = now.toLocalDate()
     val open = book.active.filter { it.runsOn(today) }
-        .flatMap { h -> h.slots.filter { !book.isDone(h, today, it) }.map { h to it } }
+        .flatMap { h -> h.slotsOn(today).filter { !book.isDone(h, today, it) }.map { h to it } }
     if (open.isEmpty()) return if (book.active.any { it.runsOn(today) }) "Everything is done for today." else "Nothing planned today."
     val (habit, slot) = open.filter { today.atTime(it.second.time) > now }.minByOrNull { it.second.time }
         ?: return if (open.size == 1) "1 still open from earlier today." else "${open.size} still open from earlier today."
@@ -110,7 +111,7 @@ private fun Empty(onStarter: (Starter) -> Unit) = Column {
 private fun HabitPanel(
     book: Book, habit: Habit, now: LocalDateTime,
     onMark: (Habit, LocalDate, Slot, Boolean) -> Unit, onOpen: (Habit) -> Unit,
-    onBuilt: (Habit) -> Unit, onExtend: (Habit) -> Unit, onRetry: (Habit) -> Unit,
+    onBuilt: (Habit) -> Unit, onExtend: (Habit) -> Unit, onRetry: (Habit) -> Unit, onFade: (Habit, Boolean) -> Unit,
 ) {
     val t = tones
     val g = glaze(habit.color)
@@ -126,12 +127,17 @@ private fun HabitPanel(
                     Type.small, color = t.soft,
                 )
             }
+            if (habit.cue.isNotBlank()) T("After ${habit.cue}", Type.small, color = t.soft)
             Spacer(Modifier.height(12.dp))
             HabitWall(book, habit, today)
         }
         if (over) {
             Column(Modifier.padding(16.dp, 0.dp, 16.dp, 16.dp)) {
-                T("You kept ${book.fullDays(habit)} of ${habit.goalDays} days. Is the habit built?")
+                val mended = book.mendedDays(habit)
+                T(
+                    "You kept ${book.fullDays(habit)} of ${habit.goalDays} days" +
+                        (if (mended > 0) ", $mended of them made up later" else "") + ". Is the habit built?"
+                )
                 Spacer(Modifier.height(12.dp))
                 Press("Yes, archive it", { onBuilt(habit) }, Modifier.fillMaxWidth(), face = g.face(t), on = g.text(t))
                 Spacer(Modifier.height(8.dp))
@@ -142,6 +148,15 @@ private fun HabitPanel(
             }
         } else {
             SlotBricks(book, habit, today, now, Modifier.padding(16.dp, 0.dp, 16.dp, 16.dp)) { s, on -> onMark(habit, today, s, on) }
+            if (book.canFade(habit, today)) Column(Modifier.padding(16.dp, 0.dp, 16.dp, 16.dp)) {
+                T("7 full days in a row. Try it with fewer reminders?", Type.strong)
+                T("You would still get: ${offsetWords(book.offsetsOn(habit, today).drop(1))}.", Type.small, color = t.soft)
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Press("Fewer", { onFade(habit, true) }, Modifier.weight(1f), Look.LINE)
+                    Press("Keep all", { onFade(habit, false) }, Modifier.weight(1f), Look.BARE)
+                }
+            }
         }
     }
 }
@@ -149,10 +164,13 @@ private fun HabitPanel(
 @Composable
 fun HabitWall(book: Book, habit: Habit, today: LocalDate, big: Boolean = false, picked: Int? = null, onPick: ((Int) -> Unit)? = null) {
     val fills = remember(book, habit) { List(habit.goalDays) { book.fill(habit, habit.start.plusDays(it.toLong())) } }
+    val mended = remember(book, habit) {
+        (0 until habit.goalDays).filterTo(HashSet()) { book.isMended(habit, habit.start.plusDays(it.toLong())) }
+    }
     Wall(
         fills, habit.dayNumber(today) - 1, glaze(habit.color).face(tones),
         "${fills.count { it == 1f }} of ${habit.goalDays} days kept",
-        brickHeight = if (big) 30.dp else 12.dp, picked = picked, onPick = onPick,
+        brickHeight = if (big) 30.dp else 12.dp, picked = picked, mended = mended, onPick = onPick,
     )
 }
 
@@ -160,19 +178,20 @@ fun HabitWall(book: Book, habit: Habit, today: LocalDate, big: Boolean = false, 
 @Composable
 fun SlotBricks(book: Book, habit: Habit, date: LocalDate, now: LocalDateTime, modifier: Modifier = Modifier, onMark: (Slot, Boolean) -> Unit) {
     val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
-    val across = if (habit.slots.size == 4 || largeText) 2 else 3
+    val slots = habit.slotsOn(date)
+    val across = if (slots.size == 4 || largeText) 2 else 3
     FlowRow(
         modifier.fillMaxWidth(), maxItemsInEachRow = across,
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        habit.slots.forEach { slot ->
-            SlotBrick(habit, slot, book.isDone(habit, date, slot), date.atTime(slot.time) <= now, Modifier.weight(1f)) { onMark(slot, it) }
+        slots.forEach { slot ->
+            SlotBrick(habit, slot, book.isDone(habit, date, slot), book.isLate(habit, date, slot), date.atTime(slot.time) <= now, Modifier.weight(1f)) { onMark(slot, it) }
         }
     }
 }
 
 @Composable
-private fun SlotBrick(habit: Habit, slot: Slot, done: Boolean, past: Boolean, modifier: Modifier, onChange: (Boolean) -> Unit) {
+private fun SlotBrick(habit: Habit, slot: Slot, done: Boolean, late: Boolean, past: Boolean, modifier: Modifier, onChange: (Boolean) -> Unit) {
     val t = tones
     val g = glaze(habit.color)
     val haptic = LocalHapticFeedback.current
@@ -193,7 +212,7 @@ private fun SlotBrick(habit: Habit, slot: Slot, done: Boolean, past: Boolean, mo
             T(label, Type.strong, Modifier.weight(1f), color = ink, maxLines = 1)
             if (done) Tick(ink)
         }
-        val under = if (slot.label.isBlank()) (if (done) "Done" else if (past) "Open" else "Later") else clock(slot.time)
+        val under = if (done && late) "Made up" else if (slot.label.isBlank()) (if (done) "Done" else if (past) "Open" else "Later") else clock(slot.time)
         T(under, Type.small, color = if (done) ink else t.soft, maxLines = 1)
     }
 }

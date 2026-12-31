@@ -14,7 +14,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.shakibmehrab.habitbuilder.BuildConfig
 import com.shakibmehrab.habitbuilder.backup.Backup
+import com.shakibmehrab.habitbuilder.update.Updates
 
 class BackupActions(
     val signIn: (email: String, password: String, new: Boolean) -> Unit, val changePassword: (String) -> Unit, val signOut: () -> Unit, val erase: () -> Unit,
@@ -22,7 +24,10 @@ class BackupActions(
 )
 
 @Composable
-fun Settings(backup: Backup.State?, actions: BackupActions, onAddWidget: (() -> Unit)?, onBack: () -> Unit) {
+fun Settings(
+    backup: Backup.State?, actions: BackupActions, onAddWidget: (() -> Unit)?,
+    update: Updates.State?, onCheck: () -> Unit, onUpdate: () -> Unit, onBack: () -> Unit,
+) {
     val t = tones
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(8.dp))
@@ -37,7 +42,29 @@ fun Settings(backup: Backup.State?, actions: BackupActions, onAddWidget: (() -> 
         if (onAddWidget != null) Press("Add the widget", onAddWidget, Modifier.fillMaxWidth(), Look.LINE)
         else T("Hold an empty spot on your home screen, choose Widgets, then Habit Builder.")
         Spacer(Modifier.height(32.dp))
+        Heading("App")
+        Spacer(Modifier.height(6.dp))
+        T("Version ${BuildConfig.VERSION_NAME}", color = t.soft)
+        if (update != null) {
+            if (update.release != null) {
+                Spacer(Modifier.height(12.dp))
+                T("Version ${update.release.name} is ready", Type.strong)
+                T(update.words(), color = t.soft)
+            } else update.note?.let { T(it, color = t.soft) }
+            Spacer(Modifier.height(12.dp))
+            val idle = update.step == Updates.Step.IDLE
+            if (update.release != null) Press("Update", onUpdate, Modifier.fillMaxWidth(), enabled = idle)
+            else Press(if (idle) "Check for updates" else "Checking", onCheck, Modifier.fillMaxWidth(), Look.LINE, enabled = idle)
+        }
+        Spacer(Modifier.height(32.dp))
     }
+}
+
+/** What to say about a waiting update: how far it is, what went wrong, or what is new. */
+fun Updates.State.words(): String = when (step) {
+    Updates.Step.DOWNLOADING -> "Downloading, $percent%"
+    Updates.Step.INSTALLING -> "Installing. The app closes for a moment."
+    else -> note ?: release?.notes?.ifBlank { null } ?: "Your habits stay as they are."
 }
 
 @Composable

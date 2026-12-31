@@ -1,6 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+// The signing key lives outside the project. Without it, release builds are simply not signed.
+val signing = Properties().apply {
+    val file = file(property("habit.signing").toString())
+    if (file.exists()) file.inputStream().use(::load)
 }
 
 android {
@@ -12,15 +20,28 @@ android {
         applicationId = "com.shakibmehrab.habitbuilder"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.2.0"
+        versionCode = property("habit.versionCode").toString().toInt()
+        versionName = property("habit.versionName").toString()
         // Not a secret. While it is empty, the backup section stays hidden.
         buildConfigField("String", "BACKUP_URL", "\"${property("habit.backupUrl")}\"")
     }
+    signingConfigs {
+        if (signing.isNotEmpty()) create("release") {
+            storeFile = file(signing.getProperty("storeFile"))
+            storePassword = signing.getProperty("storePassword")
+            keyAlias = signing.getProperty("keyAlias")
+            keyPassword = signing.getProperty("storePassword")
+        }
+    }
     buildTypes {
         // -Phabit.suffix=.lab builds a second copy for testing, next to the real one.
-        debug { applicationIdSuffix = property("habit.suffix").toString() }
+        debug {
+            applicationIdSuffix = property("habit.suffix").toString()
+            buildConfigField("String", "UPDATE_URL", "\"${property("habit.testUpdateUrl")}\"")
+        }
         release {
+            signingConfig = signingConfigs.findByName("release")
+            buildConfigField("String", "UPDATE_URL", "\"${property("habit.updateUrl")}\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

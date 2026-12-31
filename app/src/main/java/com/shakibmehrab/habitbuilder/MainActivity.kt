@@ -27,6 +27,7 @@ import androidx.core.content.edit
 import com.shakibmehrab.habitbuilder.backup.Backup
 import com.shakibmehrab.habitbuilder.data.Habit
 import com.shakibmehrab.habitbuilder.ui.*
+import com.shakibmehrab.habitbuilder.update.Updates
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -53,6 +54,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         resumes++
         Widget.refresh(this)
+        App.updates.back()
+        App.updates.checkNowAndThen()
     }
 
     override fun onStop() {
@@ -65,6 +68,7 @@ class MainActivity : ComponentActivity() {
         val store = App.store
         val book by store.book.collectAsState()
         val backup by App.backup.state.collectAsState()
+        val update by App.updates.state.collectAsState()
         var stack by remember { mutableStateOf(listOf<Screen>(Screen.Today)) }
         val now by produceState(LocalDateTime.now(), resumes) {
             while (true) {
@@ -82,7 +86,7 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.weight(1f)) {
                 when (screen) {
                     Screen.Today -> Today(
-                        book, now, warning(backup.clash) { stack = stack + Screen.Settings },
+                        book, now, warning(backup.clash, update) { stack = stack + Screen.Settings },
                         onMark = { h, d, s, on -> store.mark(h.id, d, s.id, on) },
                         onOpen = { stack = stack + Screen.Detail(it.id) },
                         onStarter = { form(null, it) },
@@ -109,7 +113,8 @@ class MainActivity : ComponentActivity() {
                                 keepPhone = { App.backup.keepPhone() },
                                 keepCloud = { App.backup.keepCloud() },
                             ),
-                            Widget.pin(this@MainActivity), back,
+                            Widget.pin(this@MainActivity),
+                            update.takeIf { Updates.available }, { App.updates.check() }, { App.updates.install() }, back,
                         )
                     }
                     Screen.Archive -> Archive(book, { store.retry(it, LocalDate.now()); stack = listOf(Screen.Today) }, store::delete)
@@ -155,7 +160,7 @@ class MainActivity : ComponentActivity() {
 
     /** The one thing most likely to stop reminders right now, if any. */
     @SuppressLint("BatteryLife")
-    private fun warning(clash: Boolean, onSettings: () -> Unit): Warning? {
+    private fun warning(clash: Boolean, update: Updates.State, onSettings: () -> Unit): Warning? {
         resumes
         if (!NotificationManagerCompat.from(this).areNotificationsEnabled()) return Warning(
             "Notifications are off", "No reminder can reach you until they are allowed.", "Turn on",
@@ -163,6 +168,9 @@ class MainActivity : ComponentActivity() {
         )
         if (Backup.available && clash) return Warning(
             "Your backup is different", "Choose which habits to keep. Until then nothing is backed up.", "Choose", onSettings,
+        )
+        if (update.release != null && !update.hidden) return Warning(
+            "Version ${update.release.name} is ready", update.words(), "Update", { App.updates.install() }, { App.updates.later() },
         )
         val prefs = getPreferences(MODE_PRIVATE)
         val free = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)

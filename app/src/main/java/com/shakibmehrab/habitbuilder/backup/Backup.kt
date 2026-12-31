@@ -64,7 +64,8 @@ class Backup(private val context: Context, store: Store) {
         )
     }
 
-    fun signIn(idToken: String, email: String) = run { sync.signIn(idToken, email) }
+    fun signIn(email: String, password: String, new: Boolean) = run { sync.signIn(email, password, new) }
+    fun changePassword(password: String) = run(success = "Password changed. Other phones are signed out.") { sync.changePassword(password) }
     fun keepPhone() = run { sync.keepPhone() }
     fun keepCloud() = run { sync.keepCloud() }
     fun signOut() = run { sync.signOut() }
@@ -75,15 +76,15 @@ class Backup(private val context: Context, store: Store) {
         if (memory.token != null && memory.dirty && !memory.clash) sendNow()
     }
 
-    fun say(note: String?) { _state.value = _state.value.copy(note = note) }
-
-    private fun run(done: (Boolean) -> Unit = {}, work: () -> Unit) {
+    private fun run(done: (Boolean) -> Unit = {}, success: String? = null, work: () -> Unit) {
         _state.value = read(busy = true)
         worker.execute {
             var retry = false
             val note = try {
                 work()
-                null
+                success
+            } catch (e: Cloud.Refused) {
+                e.message
             } catch (_: Cloud.SignedOut) {
                 "You were signed out. Sign in again to keep backing up."
             } catch (_: Cloud.ChangedElsewhere) {
@@ -105,8 +106,8 @@ class Backup(private val context: Context, store: Store) {
     }
 
     companion object {
-        /** False in a build that was made without a server address and Google client. */
-        val available = BuildConfig.BACKUP_URL.isNotEmpty() && BuildConfig.GOOGLE_CLIENT_ID.isNotEmpty()
+        /** False in a build that was made without a server address. */
+        val available = BuildConfig.BACKUP_URL.isNotEmpty()
     }
 }
 

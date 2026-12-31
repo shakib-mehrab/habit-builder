@@ -24,8 +24,8 @@ interface Local {
 class Sync(private val cloud: Cloud, private val memory: Memory, private val local: Local) {
 
     @Synchronized
-    fun signIn(idToken: String, email: String) {
-        val token = cloud.signIn(idToken)
+    fun signIn(email: String, password: String, new: Boolean) {
+        val token = if (new) cloud.signUp(email, password) else cloud.signIn(email, password)
         memory.token = token
         memory.email = email
         memory.seen = 0
@@ -84,7 +84,13 @@ class Sync(private val cloud: Cloud, private val memory: Memory, private val loc
         }
     }
 
-    /** Deletes the cloud copy. The habits on the phone stay. */
+    @Synchronized
+    fun changePassword(password: String) {
+        val token = memory.token ?: return
+        guarded { cloud.changePassword(token, password) }
+    }
+
+    /** Deletes the account and its copy. The habits on the phone stay. */
     @Synchronized
     fun erase() {
         val token = memory.token ?: return

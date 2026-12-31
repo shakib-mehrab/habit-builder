@@ -51,21 +51,20 @@ The font is Familjen Grotesk, under the licence in `FONT-LICENSE.txt`.
 - **Editing times:** changes apply from today. Earlier days keep the times they had.
 - **Backup:** if the phone and the backup both changed, the app asks which to keep. It never overwrites silently.
 
-## Switch on sign-in and backup
+## Switch on backup
 
-The Backup section stays hidden until both values in `gradle.properties` are filled in.
+The Backup section stays hidden until `habit.backupUrl` in `gradle.properties` is filled in.
 
 1. **MongoDB Atlas:** create a free cluster and a database user, allow access from anywhere (Vercel has no fixed address), and copy the connection string.
-2. **Google Cloud:** set up the OAuth consent screen, then create two OAuth clients in the same project:
-   - *Web application*. Its client ID is the one used below.
-   - *Android*, with the app's package name and the SHA-1 of its signing key. The debug app is `com.shakibmehrab.habitbuilder.debug`.
-3. **Vercel:** import the GitHub repository, set the root directory to `server`, and add `MONGODB_URI` and `GOOGLE_CLIENT_ID` (the web client ID).
-4. In `gradle.properties` set `habit.backupUrl` to the Vercel address, without a slash at the end, and `habit.googleClientId` to the web client ID. Neither is secret. The connection string is, and belongs only in Vercel.
+2. **Vercel:** import the GitHub repository, set the root directory to `server`, and add the connection string as `MONGODB_URI`. It is secret and belongs only there.
+3. Set `habit.backupUrl` to the Vercel address, without a slash at the end.
 
-## Try backup without any account
+People sign in with an email and password. Emails are not verified and there is no reset email: a phone that is still signed in can set a new password.
+
+## Try backup without a database
 
 ```powershell
 pnpm --dir server fake
 ```
 
-Then run `adb reverse tcp:8787 tcp:8787` and build with `-Phabit.suffix=.lab -Phabit.backupUrl=http://127.0.0.1:8787 -Phabit.googleClientId=fake`. This makes a second app next to the real one. Server tests: `pnpm --dir server test`.
+Then run `adb reverse tcp:8787 tcp:8787` and build with `-Phabit.suffix=.lab -Phabit.backupUrl=http://127.0.0.1:8787`. This makes a second app next to the real one. Server tests: `pnpm --dir server test`.

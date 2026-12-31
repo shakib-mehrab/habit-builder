@@ -25,11 +25,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.edit
 import com.shakibmehrab.habitbuilder.backup.Backup
-import com.shakibmehrab.habitbuilder.backup.GoogleSignIn
 import com.shakibmehrab.habitbuilder.data.Habit
 import com.shakibmehrab.habitbuilder.ui.*
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -101,12 +99,12 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                     Screen.Settings -> {
-                        val scope = rememberCoroutineScope()
                         Settings(
                             backup.takeIf { Backup.available },
                             BackupActions(
-                                signIn = { scope.launch { GoogleSignIn.start(this@MainActivity) } },
-                                signOut = { App.backup.signOut(); scope.launch { GoogleSignIn.forget(this@MainActivity) } },
+                                signIn = App.backup::signIn,
+                                changePassword = { App.backup.changePassword(it) },
+                                signOut = { App.backup.signOut() },
                                 erase = { App.backup.erase() },
                                 keepPhone = { App.backup.keepPhone() },
                                 keepCloud = { App.backup.keepCloud() },

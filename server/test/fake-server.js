@@ -1,12 +1,13 @@
-// The real rules with a pretend Google and an in-memory store, for trying the app without any account.
+// The real rules with an in-memory store, for trying the app without a database.
 import { createServer } from 'node:http'
 import { createCore } from '../lib/core.js'
-import { fakeVerify, memoryStore } from './memory.js'
+import { memoryStore } from './memory.js'
 
-const core = createCore({ store: memoryStore(), verify: fakeVerify })
+const core = createCore({ store: memoryStore() })
 const routes = {
   'POST /api/session': core.signIn, 'DELETE /api/session': core.signOut,
-  'GET /api/backup': core.load, 'PUT /api/backup': core.save, 'DELETE /api/backup': core.erase,
+  'GET /api/backup': core.load, 'PUT /api/backup': core.save,
+  'POST /api/account': core.signUp, 'PUT /api/account': core.changePassword, 'DELETE /api/account': core.erase,
 }
 createServer(async (req, res) => {
   const chunks = []

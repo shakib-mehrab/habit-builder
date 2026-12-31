@@ -12,9 +12,28 @@ class Cloud(private val base: String) {
     class SignedOut : IOException("signed out")
     class ChangedElsewhere : IOException("changed elsewhere")
 
-    /** Trades a Google ID token for this service's own session token. */
-    fun signIn(idToken: String): String =
-        call("POST", "session", null, JSONObject().put("idToken", idToken)).getString("token")
+    /** The service said no to an email and password. [message] is meant for the user. */
+    class Refused(override val message: String) : IOException(message)
+
+    /** Returns a session token. The password itself is never kept. */
+    fun signIn(email: String, password: String): String = try {
+        call("POST", "session", null, login(email, password)).getString("token")
+    } catch (_: SignedOut) {
+        throw Refused("That email and password do not match.")
+    }
+
+    fun signUp(email: String, password: String): String = try {
+        call("POST", "account", null, login(email, password)).getString("token")
+    } catch (_: ChangedElsewhere) {
+        throw Refused("There is already an account with this email. Sign in instead.")
+    }
+
+    /** Signs out every other phone. */
+    fun changePassword(token: String, password: String) {
+        call("PUT", "account", token, JSONObject().put("password", password))
+    }
+
+    private fun login(email: String, password: String) = JSONObject().put("email", email).put("password", password)
 
     fun signOut(token: String) {
         call("DELETE", "session", token)
@@ -31,7 +50,7 @@ class Cloud(private val base: String) {
         call("PUT", "backup", token, JSONObject().put("doc", doc).put("base", seen)).getInt("version")
 
     fun erase(token: String) {
-        call("DELETE", "backup", token)
+        call("DELETE", "account", token)
     }
 
     private class NoBackup : IOException()
@@ -53,6 +72,7 @@ class Cloud(private val base: String) {
                 401 -> throw SignedOut()
                 404 -> throw NoBackup()
                 409 -> throw ChangedElsewhere()
+                429 -> throw Refused("Too many tries. Wait 15 minutes, then try again.")
                 else -> throw IOException("The backup service answered $code")
             }
         } finally {

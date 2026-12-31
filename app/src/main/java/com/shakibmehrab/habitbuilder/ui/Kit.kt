@@ -34,6 +34,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -166,12 +168,14 @@ fun BackButton(onClick: () -> Unit) {
 }
 
 @Composable
-fun Field(value: String, onChange: (String) -> Unit, hint: String, label: String, modifier: Modifier = Modifier, style: TextStyle = Type.body) {
+fun Field(value: String, onChange: (String) -> Unit, hint: String, label: String, modifier: Modifier = Modifier, style: TextStyle = Type.body,
+    keyboard: KeyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences), hidden: Boolean = false,
+) {
     val t = tones
     BasicTextField(
         value, onChange, modifier.semantics { contentDescription = label },
         textStyle = style.copy(color = t.ink), singleLine = true, cursorBrush = SolidColor(t.ink),
-        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        keyboardOptions = keyboard, visualTransformation = if (hidden) PasswordVisualTransformation() else VisualTransformation.None,
         decorationBox = { inner ->
             Column {
                 Box(Modifier.heightIn(min = 46.dp).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {

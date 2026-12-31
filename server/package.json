@@ -10,7 +10,6 @@
     "fake": "node test/fake-server.js"
   },
   "dependencies": {
-    "google-auth-library": "^11.4.1",
     "mongodb": "^8.0.0"
   }
 }

@@ -18,13 +18,16 @@ class SyncTest {
     private var version = 0
     private var sessionsValid = true
     private var down = false
+    private var refuse = 0
 
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/api/") { x ->
             val body = x.requestBody.readBytes().decodeToString()
-            val session = x.requestURI.path.endsWith("session")
+            val path = x.requestURI.path.substringAfterLast("/")
+            val session = path == "session" || (path == "account" && x.requestMethod == "POST")
             val (code, answer) = when {
                 down -> 500 to "{}"
+                session && refuse != 0 -> refuse to "{}"
                 session -> 200 to """{"token":"t"}"""
                 !sessionsValid || x.requestHeaders.getFirst("Authorization") != "Bearer t" -> 401 to "{}"
                 x.requestMethod == "GET" -> doc?.let { 200 to JSONObject().put("doc", it).put("version", version).toString() } ?: (404 to "{}")
@@ -57,18 +60,18 @@ class SyncTest {
     }
 
     @Test fun firstSignInUploadsAndANewPhoneRestores() {
-        val old = Phone("mine").apply { sync.signIn("g", "a@b") }
+        val old = Phone("mine").apply { sync.signIn("a@b", "password", false) }
         assertEquals("mine", doc)
         assertFalse(old.dirty)
-        val new = Phone().apply { sync.signIn("g", "a@b") }
+        val new = Phone().apply { sync.signIn("a@b", "password", false) }
         assertEquals("mine", new.habits)
         new.edit("more"); new.sync.push()
         assertEquals("more", doc)
     }
 
     @Test fun differentHabitsAskInsteadOfOverwriting() {
-        Phone("one").sync.signIn("g", "a@b")
-        val two = Phone("two").apply { sync.signIn("g", "a@b") }
+        Phone("one").sync.signIn("a@b", "password", false)
+        val two = Phone("two").apply { sync.signIn("a@b", "password", false) }
         assertTrue(two.clash)
         two.sync.push()
         assertEquals("one", doc)
@@ -79,8 +82,8 @@ class SyncTest {
     }
 
     @Test fun aPhoneThatFellBehindCannotOverwrite() {
-        val a = Phone("one").apply { sync.signIn("g", "a@b") }
-        val b = Phone().apply { sync.signIn("g", "a@b") }
+        val a = Phone("one").apply { sync.signIn("a@b", "password", false) }
+        val b = Phone().apply { sync.signIn("a@b", "password", false) }
         b.edit("newer"); b.sync.push()
         a.edit("stale")
         assertThrows(Cloud.ChangedElsewhere::class.java) { a.sync.push() }
@@ -91,8 +94,19 @@ class SyncTest {
         assertFalse(a.clash || a.dirty)
     }
 
+    @Test fun aRefusedLoginChangesNothing() {
+        val a = Phone("one")
+        for (code in listOf(401, 409, 429)) {
+            refuse = code
+            assertThrows(Cloud.Refused::class.java) { a.sync.signIn("a@b", "password", code == 409) }
+        }
+        assertNull(a.token)
+        assertNull(a.email)
+        assertNull(doc)
+    }
+
     @Test fun offlineChangesWait() {
-        val a = Phone("one").apply { sync.signIn("g", "a@b") }
+        val a = Phone("one").apply { sync.signIn("a@b", "password", false) }
         down = true
         a.edit("later")
         assertThrows(IOException::class.java) { a.sync.push() }
@@ -103,7 +117,7 @@ class SyncTest {
     }
 
     @Test fun anEndedSessionSignsOutButKeepsHabits() {
-        val a = Phone("one").apply { sync.signIn("g", "a@b") }
+        val a = Phone("one").apply { sync.signIn("a@b", "password", false) }
         sessionsValid = false
         a.edit("two")
         assertThrows(Cloud.SignedOut::class.java) { a.sync.push() }
@@ -112,7 +126,7 @@ class SyncTest {
     }
 
     @Test fun eraseRemovesOnlyTheCloudCopy() {
-        val a = Phone("one").apply { sync.signIn("g", "a@b") }
+        val a = Phone("one").apply { sync.signIn("a@b", "password", false) }
         a.sync.erase()
         assertNull(doc)
         assertNull(a.token)

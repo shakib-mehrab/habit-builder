@@ -11,3 +11,4 @@ keystore.properties
 *.aab
 node_modules/
 .vercel/
+.env*
